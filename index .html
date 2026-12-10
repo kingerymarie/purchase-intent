@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Discount targeting: which sessions get an offer</title>
+<style>
+:root {
+  --bg: #faf9f5; --panel: #ffffff; --fg: #1f1e1d; --muted: #6b6a66; --line: #e4e1d8;
+  --accent: #2f6fb3; --muted-bar: #b9b6ad; --ok: #3a8a5c; --warn: #c27a1a; --track: #f0eee8;
+  --serif: Georgia, "Times New Roman", serif;
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #1c1b19; --panel: #262522; --fg: #ece9e1; --muted: #a29f97; --line: #3a3934;
+          --accent: #6aa5e6; --muted-bar: #6c6a64; --track: #33322e; --ok: #5bb381; --warn: #e0a04a; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--sans); line-height: 1.5; }
+.wrap { max-width: 1100px; margin: 0 auto; padding: 32px 20px 48px; display: flex; flex-direction: column; gap: 24px; }
+h1 { font-family: var(--serif); font-weight: 400; font-size: clamp(1.6rem, 4vw, 2.3rem); margin: 0; line-height: 1.2; }
+h2 { font-size: 1.1rem; font-weight: 600; margin: 0 0 4px; }
+p { margin: 0; }
+.lede { font-size: 1.05rem; max-width: 75ch; }
+.muted { color: var(--muted); font-size: .88rem; }
+.num { font-variant-numeric: tabular-nums; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 20px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.big .muted { font-family: var(--sans); }
+.big { font-family: var(--serif); font-size: 2.3rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.keyrow { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 24px; }
+.keyrow > div { flex: 1 1 200px; display: flex; flex-direction: column; gap: 4px; }
+.tradeoff { border-left: 3px solid var(--warn); padding-left: 10px; }
+.rec { background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--ok); border-radius: 10px; padding: 20px; display: flex; flex-direction: column; gap: 10px; }
+.rec h2 { font-family: var(--serif); font-weight: 400; font-size: 1.35rem; }
+.rec ul { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 6px; }
+.chart { position: relative; display: flex; flex-direction: column; gap: 8px; }
+.cmp-row { display: flex; flex-direction: column; gap: 3px; }
+.cmp-label { font-size: .88rem; font-weight: 600; }
+.cmp-bar { display: grid; grid-template-columns: 7em 1fr 3.5em; align-items: center; gap: 6px; font-size: .88rem; }
+.row { display: grid; grid-template-columns: minmax(100px, 38%) 1fr 3.5em; text-align: left; align-items: center; gap: 10px; font-size: .88rem; }
+.grouphead { font-size: .88rem; font-weight: 600; margin-top: 6px; }
+.track { background: var(--track); border-radius: 3px; height: 12px; position: relative; }
+.track.clear { background: transparent; }
+.fill { height: 12px; border-radius: 3px; }
+.whisker { position: absolute; top: 5px; height: 2px; background: var(--fg); }
+.refline { position: absolute; top: -4px; bottom: -4px; width: 0; border-left: 1.5px dashed var(--warn); }
+.tip { position: absolute; pointer-events: none; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 4px 14px rgba(0,0,0,.15); border-radius: 6px; padding: 4px 8px; font-size: .82rem; white-space: nowrap; z-index: 2; }
+.limits { font-size: .88rem; color: var(--muted); border-top: 1px solid var(--line); padding-top: 12px; max-width: 90ch; }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header style="display:flex;flex-direction:column;gap:10px">
+    <h1>Which shopping sessions should get a discount offer?</h1>
+    <p class="lede">Rank sessions with the model (built without Page Value) and offer the discount to the top <b class="num" data-f="top">—</b>. In the holdout set, those sessions held <b class="num" data-f="reach">—</b> of all buyers.</p>
+  </header>
+
+  <section class="rec">
+    <h2>Recommendation</h2>
+    <p><b>Offer the discount to the top <span class="num" data-f="top">—</span> of sessions as ranked by the model, and test it with an A/B test before rolling it out.</b></p>
+    <ul>
+      <li><b>Offer:</b> the top <span class="num" data-f="top">—</span> of ranked sessions. In the holdout set they held <span class="num" data-f="reach">—</span> of buyers, about <span class="num" data-f="lift">—</span> what random targeting would reach.</li>
+      <li><b>Skip:</b> the other <span class="num" data-f="fewer">—</span> of sessions. The trade-off is that <span class="num" data-f="missed">—</span> of holdout buyers would get no offer.</li>
+      <li><b>Rank rather than use the default 0.50 cutoff:</b> <span class="num" data-f="cutoffMiss">—</span> of sessions flagged at that cutoff did not end in a purchase.</li>
+      <li><b>Before rolling out:</b> the model predicts who buys, not who buys <i>because of</i> a discount, so some offered shoppers would have bought anyway. Run an A/B test, holding back a random share of top-ranked sessions with no offer, to measure what the discount actually adds.</li>
+    </ul>
+  </section>
+
+  <section class="grid">
+    <div class="card">
+      <h2>Who gets an offer</h2>
+      <div class="keyrow">
+        <div>
+          <span class="big" data-f="reach">—</span>
+          <span class="muted">of holdout buyers were in the top <span data-f="top">—</span> of ranked sessions</span>
+        </div>
+        <p class="tradeoff">This strategy would have left <b class="num" data-f="missed">—</b> of holdout buyers without an offer.</p>
+      </div>
+      <div class="chart" id="cmp" role="img" aria-label="Share of offers sent and share of buyers reached: discount every session versus top 20 percent of ranked sessions"></div>
+      <p class="muted"><b class="num" data-f="fewer">—</b> fewer discount offers sent than discounting every session. No cost or margin figures are in the data, so the savings are counted in offers, not money.</p>
+    </div>
+
+    <div class="card">
+      <h2>How much to trust the prediction</h2>
+      <div class="big"><span data-f="cvMean">—</span> <span class="muted">cross-validated PR-AUC</span></div>
+      <p>Descriptive 95% interval <b class="num"><span data-f="cvLow">—</span>–<span data-f="cvHigh">—</span></b> across <span class="num" data-f="folds">—</span> stratified folds. About <b class="num" data-f="skill">—</b> the no-skill score of <span class="num" data-f="noSkill">—</span>. On the <span class="num" data-f="hoN">—</span>-session holdout it scored <span class="num" data-f="hoAuc">—</span>.</p>
+      <div class="chart" id="models" role="img" aria-label="Mean PR-AUC across five folds for logistic regression, decision tree and tuned random forest, with 95% intervals and the no-skill line"></div>
+      <p class="muted">PR-AUC runs 0 to 1: higher means the sessions ranked highest are more often real buyers. Bars show the mean across folds, lines the interval, and the dashed line the no-skill score (the share of sessions that bought). Page Value is excluded.</p>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Conversion by shopping behavior</h2>
+    <p class="muted">Share of sessions ending in a purchase, across all <span class="num" data-f="nAll">—</span> sessions. Group differences describe associations, not causes.</p>
+    <div class="chart" id="segments" role="img" aria-label="Purchase rate by exit-rate quartile, visitor type and month"></div>
+  </section>
+
+  <p class="limits"><b>Limits.</b> Built on one retailer and one year of sessions (UCI Online Shoppers Purchasing Intention data), with January and April missing; not tested on other sites or seasons. Page Value is excluded because it may be unavailable when offers are shown. Figures are taken from the project poster. Use this as a guide for an A/B test, not a guarantee.</p>
+</main>
+
+<script>
+const DATA = {
+  summary: {
+    cv_pr_auc_mean: 0.386, cv_interval_low: 0.346, cv_interval_high: 0.426, folds: 5,
+    no_skill_pr_auc: 0.156, holdout_pr_auc: 0.374, holdout_sessions: 2441,
+    sessions_after_dedup: 12205, top_ranked_share: 0.20, top_ranked_buyer_share: 0.471,
+    flagged_at_cutoff_no_purchase_share: 0.641
+  },
+  models: [
+    {model: "Logistic regression (baseline)", mean: 0.333, low: 0.290, high: 0.376},
+    {model: "Decision tree", mean: 0.319, low: 0.297, high: 0.340},
+    {model: "Tuned random forest", mean: 0.386, low: 0.346, high: 0.426}
+  ],
+  segments: [
+    {group: "Exit rate", segment: "Lowest exit rate", purchase_rate: 0.267},
+    {group: "Exit rate", segment: "Second quartile", purchase_rate: 0.203},
+    {group: "Exit rate", segment: "Third quartile", purchase_rate: 0.123},
+    {group: "Exit rate", segment: "Highest exit rate", purchase_rate: 0.031},
+    {group: "Visitor type", segment: "New visitors", purchase_rate: 0.249},
+    {group: "Visitor type", segment: "Returning visitors", purchase_rate: 0.141},
+    {group: "Month", segment: "Nov-Dec", purchase_rate: 0.208},
+    {group: "Month", segment: "Other months", purchase_rate: 0.124}
+  ]
+};
+
+const s = DATA.summary;
+const p0 = v => Math.round(v * 100) + '%';
+const p1 = v => (v * 100).toFixed(1) + '%';
+const f3 = v => v.toFixed(3);
+const x1 = v => v.toFixed(1) + '×';
+const n = v => v.toLocaleString('en-US');
+
+const values = {
+  top: p0(s.top_ranked_share),
+  reach: p1(s.top_ranked_buyer_share),
+  lift: x1(s.top_ranked_buyer_share / s.top_ranked_share),
+  fewer: p0(1 - s.top_ranked_share),
+  missed: p1(1 - s.top_ranked_buyer_share),
+  cutoffMiss: p1(s.flagged_at_cutoff_no_purchase_share),
+  cvMean: f3(s.cv_pr_auc_mean), cvLow: f3(s.cv_interval_low), cvHigh: f3(s.cv_interval_high),
+  folds: n(s.folds), skill: x1(s.cv_pr_auc_mean / s.no_skill_pr_auc), noSkill: f3(s.no_skill_pr_auc),
+  hoN: n(s.holdout_sessions), hoAuc: f3(s.holdout_pr_auc), nAll: n(s.sessions_after_dedup)
+};
+document.querySelectorAll('[data-f]').forEach(el => { el.textContent = values[el.dataset.f]; });
+
+const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+function tipFor(box) {
+  const t = el('div', 'tip'); t.hidden = true; box.appendChild(t);
+  return {
+    show(ev, text) {
+      const b = box.getBoundingClientRect();
+      t.textContent = text; t.hidden = false;
+      t.style.left = Math.min(Math.max(ev.clientX - b.left + 10, 0), Math.max(b.width - t.offsetWidth, 0)) + 'px';
+      t.style.top = Math.max(ev.clientY - b.top - 34, 0) + 'px';
+    },
+    hide() { t.hidden = true; }
+  };
+}
+function bar(share, color) {
+  const track = el('div', 'track'), fill = el('div', 'fill');
+  fill.style.width = Math.max(0, Math.min(1, share)) * 100 + '%';
+  fill.style.background = color;
+  track.appendChild(fill);
+  return track;
+}
+function hover(node, tip, text) {
+  node.addEventListener('pointermove', ev => tip.show(ev, text));
+  node.addEventListener('pointerleave', () => tip.hide());
+}
+
+(function drawCmp() {
+  const box = document.getElementById('cmp'), tip = tipFor(box);
+  [
+    {label: 'Discount every session', offers: 1, reached: 1, color: 'var(--muted-bar)'},
+    {label: 'Top ' + p0(s.top_ranked_share) + ' of ranked sessions', offers: s.top_ranked_share, reached: s.top_ranked_buyer_share, color: 'var(--accent)'}
+  ].forEach(it => {
+    const wrap = el('div', 'cmp-row');
+    wrap.appendChild(el('div', 'cmp-label', it.label));
+    [['Offers sent', it.offers, p0], ['Buyers reached', it.reached, p1]].forEach(([name, v, fmt]) => {
+      const line = el('div', 'cmp-bar');
+      line.append(el('span', null, name), bar(v, it.color), el('span', 'num', fmt(v)));
+      hover(line, tip, `${it.label}: ${name.toLowerCase()} ${fmt(v)}`);
+      wrap.appendChild(line);
+    });
+    box.appendChild(wrap);
+  });
+})();
+
+(function drawModels() {
+  const box = document.getElementById('models'), tip = tipFor(box);
+  const max = 0.5, best = Math.max(...DATA.models.map(m => m.mean));
+  DATA.models.forEach(m => {
+    const line = el('div', 'row');
+    const track = bar(m.mean / max, m.mean === best ? 'var(--accent)' : 'var(--muted-bar)');
+    track.classList.add('clear');
+    const wh = el('div', 'whisker');
+    wh.style.left = (100 * m.low / max) + '%';
+    wh.style.width = (100 * (m.high - m.low) / max) + '%';
+    const ref = el('div', 'refline');
+    ref.style.left = (100 * s.no_skill_pr_auc / max) + '%';
+    track.append(wh, ref);
+    line.append(el('span', null, m.model), track, el('span', 'num', f3(m.mean)));
+    hover(line, tip, `${m.model}: ${f3(m.mean)} (interval ${f3(m.low)}–${f3(m.high)}); no skill ${f3(s.no_skill_pr_auc)}`);
+    box.appendChild(line);
+  });
+})();
+
+(function drawSegments() {
+  const box = document.getElementById('segments'), tip = tipFor(box);
+  const max = Math.max(...DATA.segments.map(r => r.purchase_rate));
+  let group = null;
+  DATA.segments.forEach(r => {
+    if (r.group !== group) { group = r.group; box.appendChild(el('div', 'grouphead', group)); }
+    const line = el('div', 'row');
+    line.append(el('span', null, r.segment), bar(r.purchase_rate / max, 'var(--accent)'), el('span', 'num', p1(r.purchase_rate)));
+    hover(line, tip, `${r.segment}: ${p1(r.purchase_rate)} bought`);
+    box.appendChild(line);
+  });
+})();
+</script>
+</body>
+</html>
